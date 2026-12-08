@@ -1,121 +1,191 @@
-# AI Shop — E-commerce Backend + AI Business Assistant
+# 🛍️ AI Shop — E-commerce Backend + AI Business Assistant
 
-Project tổng hợp lộ trình 8 tuần (`../Lộ-trình.md`) — kết hợp **Nhóm A-E kỹ năng**:
-Python backend vững (A) · FastAPI architecture (B) · Production (C) · AI Engineering (D).
+![CI](https://github.com/YOUR_USERNAME/YOUR_REPO/actions/workflows/ci.yml/badge.svg)
+![Python](https://img.shields.io/badge/Python-3.13-3776AB?logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-0.1xx-009688?logo=fastapi&logoColor=white)
+![Tests](https://img.shields.io/badge/Tests-27%20passed-brightgreen)
+![License](https://img.shields.io/badge/License-MIT-yellow)
 
-> **Câu chuyện project** (đúng theo `../Project-AI-E-commerce.md`):
-> AI trả lời câu hỏi về hoạt động kinh doanh — "Sản phẩm nào bán chạy nhất?",
-> "Kho nào sắp hết hàng?", "Doanh thu tháng này thế nào?", "Tài liệu hoàn tiền đâu?"
-> — bằng cách **tự chọn tool** để query MySQL / RAG, rồi trả lời **kèm nguồn**.
+> **Trợ lý AI trả lời câu hỏi về hoạt động kinh doanh** — "Sản phẩm nào bán chạy nhất?",
+> "Kho nào đang sắp hết hàng?", "Doanh thu tháng này thế nào?", "Chính sách hoàn tiền?"
+> — AI **tự chọn tool** query MySQL/Qdrant rồi trả lời **kèm nguồn dữ liệu**, không bịa số.
 
-## ✅ Đã hiện thực
+**Chat demo có sẵn:** chạy project rồi mở `http://localhost:8000/` — không cần đăng nhập.
 
-| Tuần | Nội dung | Ở đâu trong project |
-|---|---|---|
-| 1-2 | Python + FastAPI + Pydantic + DI | `api/`, `schemas/`, `services/` |
-| 3 | SQLAlchemy + MySQL + Transaction + JWT + **Redis cache** | `models/`, `repositories/order_repository.py` (transaction trừ kho), `core/cache.py` |
-| 4 | Pytest + Docker + CI + Background tasks | `tests/` (24 test), `docker-compose.yml`, `../.github/workflows/ci.yml`, audit log |
-| 5 | LLM API + **Streaming SSE** + error handling | `core/llm.py`, `api/ai.py` (`/ai/chat/stream`) |
-| 6 | RAG: chunk → embed → **Qdrant** → retrieval có citation | `services/document_service.py`, `core/vector.py` |
-| 7 | Agent **tool-calling loop** (≈ LangGraph viết tay) | `services/agent_service.py`, `services/tools.py` |
+---
 
-**Nguyên tắc xuyên suốt:** số liệu LUÔN từ MySQL/Qdrant — LLM chỉ chọn tool + diễn giải,
-không bao giờ bịa số. Không có `LLM_API_KEY` → mọi tính năng AI chạy **fallback cục bộ**.
+## ✨ Tính năng
 
-## 🏃 Chạy
+### Backend (Python · FastAPI · MySQL · SQLAlchemy · Redis)
+| Tính năng | Điểm kỹ thuật |
+|---|---|
+| 🔐 Auth JWT | Đăng ký/đăng nhập, bcrypt hash, endpoint gác cổng bằng `Depends` |
+| 📦 Products CRUD | Lọc (category/giá/tồn kho) · tìm kiếm · sắp xếp · **phân trang** |
+| ⚡ Redis cache | Cache-aside cho product detail + stats (TTL + invalidate khi ghi) |
+| 🧾 Orders | **Transaction thật**: tạo đơn + items + trừ kho trong 1 commit — mua vượt kho → rollback, kho không mất hàng. Giá do **server** tính từ DB (chống client tự định giá) |
+| 📊 Stats | Doanh thu theo tháng · top bán chạy · low-stock — cache 60s |
+| 📄 Documents | Nguồn dữ liệu cho RAG: lưu MySQL + index vector Qdrant |
+| 🛡 Rate limit | Endpoint public giới hạn 15 req/phút/IP (bảo vệ quota LLM) |
+| 📋 Audit log | Ghi vết đơn hàng bằng FastAPI BackgroundTasks |
 
-```powershell
-# (đứng tại C:\learning\python)
-docker compose up -d mysql redis phpmyadmin     # hạ tầng (qdrant tự bật khi cần key)
-docker compose run --service-ports --rm python-dev bash -c "cd ai-shop && python seed.py && python main.py"
+### AI (Gemini · OpenAI-compatible · Qdrant)
+| Tính năng | Điểm kỹ thuật |
+|---|---|
+| 🤖 **Agent tool-calling** | Vòng lặp `model → tool → model` (tối đa 4 bước) với 4 tool: sales stats / low stock / tìm sản phẩm / tìm tài liệu. `tool_trace` + `sources` trả về cùng answer — minh bạch nguồn |
+| 📚 **RAG** | Pipeline: chunk (~500 ký tự) → embed → **Qdrant** → retrieval có **citation** `[tài liệu: tiêu đề]` |
+| ⌨️ **Streaming SSE** | Trả lời chạy ra từng miếng (`data: {"delta": ...}` → `[DONE]`) |
+| 💬 **Chat UI** | Trang web chat tại `/` — thuần HTML/JS, không framework |
+| 🆓 **Fallback mode** | Không có `LLM_API_KEY`? Mọi tính năng AI vẫn chạy ở chế độ cục bộ (đúng số liệu từ DB) — demo được không cần tiền |
+
+**Nguyên tắc số 1 của phần AI:** số liệu **luôn tính từ MySQL/Qdrant** — LLM chỉ được
+chọn tool và diễn giải. System prompt nhắc luật này → chống hallucination có chủ đích.
+
+---
+
+## 🏗 Kiến trúc
+
+```
+                        ┌──────────── AI LAYER ────────────┐
+Chat UI (/) ──┐         │  Agent (tool-calling loop)       │──▶ LLM API (Gemini/OpenAI…)
+Postman ──────┼──▶ api/ │  RAG (chunk→embed→retrieve)      │──▶ Qdrant (vector DB)
+              │         │  Streaming (SSE)                 │──▶ Redis (cache, rate limit)
+              │         └──────────────────────────────────┘
+              │                    │  số liệu
+              │                    ▼
+              │         services/  (nghiệp vụ, luật chơi)
+              │                    │
+              │         repositories/  (mọi câu query)
+              │                    │
+              │         models/  (bảng MySQL: User, Category, Product, Order, Document)
+              │                    │
+              └────────────▶ 🐳 MySQL (docker)   ◀── phpMyAdmin
 ```
 
-- Swagger: `http://localhost:8000/docs` — login `admin@example.com` / `password123`
-- 24 test: `python -m pytest -v` (sqlite tạm, không cần MySQL/Redis/Qdrant)
-- CI tự chạy test mỗi push (GitHub Actions — `.github/workflows/ci.yml` ở repo root)
-
-## 🧭 Bốn luồng cốt lõi (đọc code theo đúng thứ tự này)
-
-### 1. Đặt hàng — TRANSACTION (tuần 3) — `api/orders.py → order_service → order_repository`
-```
-POST /orders {items: [{product_id, quantity}]}
-→ service kiểm tra TỪNG sản phẩm: tồn tại? đủ hàng? (không đủ → 400, chưa đụng DB ghi)
-   + GIÁ lấy từ DB (client chỉ gửi id+quantity — chống tự định giá!)
-→ repo.create_order(): tạo orders + order_items + TRỪ stock — MỘT commit
-   lỗi giữa đường → rollback() → DB nguyên vẹn (không có 'đơn ảo, kho mất')
-→ xoá cache thống kê (doanh thu vừa đổi) → BackgroundTasks ghi audit log
-```
-
-### 2. Cache Redis — CACHE-ASIDE (tuần 3) — `core/cache.py + product_service`
-```
-GET /products/1 → cache get_json("shop:product:1")
-   ├─ HIT  → trả ngay (_cache: hit) — 0 query MySQL
-   └─ MISS → query MySQL → set_json(ttl 5 phút) → trả (_cache: miss)
-PATCH /products/1 → ghi DB → delete_prefix("shop:product:")  ← QUAN TRỌNG nhất
-Redis chết → nuốt lỗi, coi như miss — API KHÔNG BAO GIỜ chết vì cache
-Thử trong Postman: gọi detail 2 lần liền, nhìn cờ _cache đổi miss→hit
-```
-
-### 3. RAG — tài liệu nội bộ (tuần 6) — `document_service + core/vector.py (Qdrant)`
-```
-INGEST (POST /documents): content → CHUNK (~500 ký tự) → EMBED (LLM API)
-                          → Qdrant upsert (vector + payload{title, text})
-QUERY  (POST /ai/search-docs): câu hỏi → embed → Qdrant top_k
-                          → các đoạn GẦN NGHĨA NHẤT + score + title (citation)
-Không key → fallback: quét từ khoá LIKE trong MySQL (logic OR + điểm số)
-MySQL giữ bản GỐC; Qdrant chỉ là CHỈ MỤC tìm kiếm ngữ nghĩa
-```
-
-### 4. AGENT — bộ não (tuần 7) — `agent_service + tools.py`
-```
-POST /ai/ask {"question": "Sản phẩm nào bán chạy nhất?"}
-1. Nhận yêu cầu            ← api/ai.py
-2. Phân tích               ← LLM đọc câu hỏi (hoặc fallback đo từ khoá, bỏ dấu)
-3. Chọn tool               ← function calling: get_sales_stats / get_low_stock /
-                             search_products / search_docs
-4. Query DB / RAG          ← TOOL_RUNNERS thực thi bằng dữ liệu THẬT
-5. Tổng hợp                ← kết quả tool gửi lại LLM → câu trả lời
-6. Trả lời kèm nguồn       ← tool_trace + sources[] (mysql/qdrant + ref)
-Vòng lặp tối đa MAX_STEPS=4; không key → chạy đúng 1 tool + dựng câu từ số liệu
-```
-
-## 📡 Endpoints
-
-| Method | Endpoint | Ghi chú |
-|---|---|---|
-| POST | `/auth/register`, `/auth/login` · GET `/auth/me` | JWT |
-| GET/POST/PATCH/DELETE | `/products`, `/products/{id}` | detail có cache; lọc category/keyword/giá + phân trang |
-| GET | `/products/low-stock` | tồn kho ≤ threshold |
-| POST | `/orders` | **transaction** đơn+items+trừ kho |
-| GET | `/orders`, `/orders/{id}` | đơn của tôi (isolation theo user) |
-| GET | `/stats/revenue`, `/top-products`, `/low-stock`, `/summary` | **Redis cache 60s** |
-| GET/POST | `/documents` | POST = RAG ingest (chunk+embed+index) |
-| POST | `/ai/ask` | **Agent** tool-calling |
-| POST | `/ai/chat/stream` | **Streaming SSE** |
-| POST | `/ai/search-docs` | **RAG** retrieval |
-
-## 🗂 Cấu trúc
+Phân tầng 6 lớp (mỗi file một vai):
 
 ```
 ai-shop/
-├── main.py                    điểm vào (uvicorn)
-├── seed.py                    dữ liệu demo: 8 sản phẩm, 12 đơn/3 tháng, 2 tài liệu
+├── main.py                  # điểm vào: python main.py → uvicorn :8000
+├── seed.py                  # dữ liệu demo: 8 sản phẩm, 12 đơn/3 tháng, 2 tài liệu
 ├── ai_shop/
-│   ├── core/                  config · database · security(JWT) · cache(Redis)
-│   │                          · llm(chat/embed/stream) · vector(Qdrant)
-│   ├── models/                User · Category · Product · Order/OrderItem · Document
-│   ├── repositories/          mọi query DB (order_repository = bài Transaction)
-│   ├── services/              auth · product(cache) · order(transaction) · stats(cache)
-│   │                          · document(RAG) · tools(4 tay chân) · agent(bộ não)
-│   ├── schemas/               hợp đồng JSON (Pydantic)
-│   └── api/                   routers: auth · products · orders · stats · documents · ai
-└── tests/                     24 test — KHÔNG cần MySQL/Redis/Qdrant đang chạy
+│   ├── api/                 # mặt tiền HTTP: auth · products · orders · stats · documents · ai · public_ai
+│   ├── services/            # nghiệp vụ: auth · product(cache) · order(transaction)
+│   │                        #   stats(cache) · document(RAG) · tools · agent(bộ não)
+│   ├── repositories/        # mọi query DB — order_repository là bài Transaction
+│   ├── models/              # bảng MySQL (SQLAlchemy ORM)
+│   ├── schemas/             # hợp đồng JSON vào/ra (Pydantic)
+│   ├── core/                # config(env) · database · security(JWT) · cache(Redis)
+│   │                        #   · llm(chat/embed/stream) · vector(Qdrant)
+│   ├── static/chat.html     # giao diện chatbot
+│   └── exceptions.py        # lỗi nghiệp vụ → HTTP status ở main.py
+└── tests/                   # 27 test — KHÔNG cần MySQL/Redis/Qdrant đang chạy
 ```
 
-## 🚀 Bước tiếp theo (ghi rõ trong lộ trình tuần 7-8)
+---
 
-- **LangGraph**: vòng lặp agent hiện tại chính là node+edge của LangGraph viết tay —
-  nâng cấp = thay vòng `for` bằng StateGraph khi agent cần nhiều nhánh quyết định
-- **Message Queue** (Kafka/RabbitMQ): chuyển ghi audit + gửi email thành consumer riêng
-- **Alembic migration**: thay `create_all` khi schema đổi trên dữ liệu thật
-- **Deploy**: Render/Railway + đổi `DATABASE_URL` — không phải sửa code (lợi ích của config qua env)
+## 🚀 Chạy dự án
+
+```powershell
+# 1. Bật hạ tầng (MySQL + Redis; Qdrant bật khi cần RAG semantic)
+docker compose up -d mysql redis
+
+# 2. Chạy app trong container (lần đầu chạy seed để có dữ liệu demo)
+docker compose run --service-ports --rm python-dev bash -c "cd ai-shop && python seed.py && python main.py"
+```
+
+| Sau khi chạy | URL |
+|---|---|
+| 💬 **Chat UI** | http://localhost:8000/ |
+| 📖 Swagger UI | http://localhost:8000/docs |
+| 🗄 phpMyAdmin | http://localhost:8000 → xem `../docker-compose.yml` (cổng 80) |
+
+**Tài khoản demo:** `admin@example.com` / `password123`
+
+### Cấu hình `.env` (copy từ `.env.example` ở repo root)
+
+```ini
+LLM_API_KEY=<key Gemini từ aistudio.google.com hoặc OpenAI>
+LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+LLM_MODEL=gemini-3.5-flash-lite
+LLM_EMBED_MODEL=text-embedding-004
+JWT_SECRET=<chuỗi ngẫu nhiên>
+```
+
+> **Không có key?** Vẫn chạy được 100% — AI trả lời bằng chế độ fallback (khuôn mẫu
+> câu + tìm từ khoá, số liệu vẫn thật từ database). `debug` trong response cho biết
+> đang chạy nhánh `"llm"` hay `"fallback"`.
+
+---
+
+## 🧪 Kiểm thử
+
+```powershell
+# chạy toàn bộ (dùng SQLite tạm — không cần MySQL/Redis/Qdrant đang bật)
+docker compose run --rm python-dev bash -c "cd ai-shop && python -m pytest -v"
+```
+
+**27 test** phủ:
+
+| Nhóm | Kiểm chứng |
+|---|---|
+| Auth (4) | register/login/JWT sai-hết-hạn → 401 |
+| Products (6) | CRUD · lọc/tìm/phân trang · **cache miss→hit→invalidate** |
+| Orders (5) | **transaction trừ kho** · mua vượt kho → 400 & kho nguyên vẹn · isolation giữa user |
+| AI fallback (6) | routing đúng tool cho đúng câu hỏi · **số liệu trong answer khớp DB** · nhánh LLM qua mock |
+| RAG (3) | ingest → retrieval · citation · không khớp → rỗng (không bịa) |
+| Public bot (3) | không cần JWT · **rate limit 429** · chat UI được serve |
+
+**CI/CD:** GitHub Actions (`.github/workflows/ci.yml`) tự chạy test mỗi `push`/`pull_request` —
+badge CI đầu trang chính là trạng thái thật.
+
+---
+
+## 📡 API Endpoints
+
+| Method | Endpoint | Chức năng |
+|---|---|---|
+| GET | `/health` | trạng thái server |
+| POST | `/auth/register` · `/auth/login` | JWT |
+| GET | `/auth/me` | user hiện tại 🔒 |
+| GET/POST/PATCH/DELETE | `/products` · `/products/{id}` | CRUD + lọc/tìm/sắp/phân trang 🔒 |
+| GET | `/products/low-stock` | tồn kho ≤ threshold 🔒 |
+| POST | `/orders` | đặt hàng — **transaction** trừ kho 🔒 |
+| GET | `/orders` · `/orders/{id}` | đơn của tôi 🔒 |
+| GET | `/stats/revenue` · `/top-products` · `/low-stock` · `/summary` | thống kê (cache 60s) 🔒 |
+| GET/POST | `/documents` | danh sách / **RAG ingest** 🔒 |
+| POST | `/ai/ask` | 🤖 Agent tool-calling 🔒 |
+| POST | `/ai/chat/stream` | ⌨️ Streaming SSE 🔒 |
+| POST | `/ai/search-docs` | 📚 RAG retrieval 🔒 |
+| POST | `/ai/public/ask` · `/ai/public/chat/stream` | 🌍 bản public (rate limit, không JWT) |
+| GET | `/` | 💬 chat UI |
+
+🔒 = cần `Authorization: Bearer <token>` — import `postman_collection.json` vào Postman
+để test trọn bộ (token tự lưu sau request Login).
+
+---
+
+## 🔍 Bốn luồng đáng đọc nhất (theo thứ tự)
+
+1. **Transaction đặt hàng** — `repositories/order_repository.py`: flush → trừ stock →
+   commit tất-cả-hoặc-không-cái-gì; test chứng minh mua vượt kho không mất hàng
+2. **Cache-aside Redis** — `core/cache.py` + `services/product_service.py`:
+   miss → query DB → set TTL; ghi → invalidate; Redis chết → API không chết
+3. **Agent loop** — `services/agent_service.py`: gửi messages + TOOL_SCHEMAS cho LLM,
+   thực thi `tool_calls` bằng dữ liệu thật, vòng tối đa 4 bước; log trace từng bước
+4. **RAG pipeline** — `services/document_service.py` + `core/vector.py`:
+   chunk → embed → Qdrant upsert → semantic retrieval có citation + keyword fallback
+
+---
+
+## 🗺 Hướng phát triển
+
+- [ ] **LangGraph** — nâng vòng lặp agent hiện tại (tự viết) sang StateGraph khi luồng quyết định phức tạp
+- [ ] **Alembic migration** — thay `create_all` khi schema đổi trên dữ liệu thật
+- [ ] **Message queue** (RabbitMQ/Kafka) — tách audit/email sang consumer
+- [ ] **Deploy** Render/Railway + HTTPS — chỉ đổi env, không sửa code (config đã tách khỏi source)
+- [ ] **Agent evaluation** — bộ câu hỏi + đáp án mong đợi, đo độ chính xác chọn tool
+
+---
+
+*Project tổng hợp lộ trình 8 tuần Python → AI Engineer: Python core → FastAPI →
+Database/Redis → Testing/Docker/CI → LLM → RAG → Agent → Portfolio. Xem `../Lộ-trình.md`.*

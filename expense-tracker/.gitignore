@@ -1,0 +1,7 @@
+# Dữ liệu người dùng sinh ra lúc chạy — không đưa lên git
+data/
+
+# Rác Python tự sinh
+__pycache__/
+*.pyc
+.pytest_cache/

@@ -1,0 +1,33 @@
+{
+  "name": "python-learning",
+  "image": "mcr.microsoft.com/devcontainers/python:3.13",
+  "remoteUser": "vscode",
+  "runArgs": [
+    "--env-file", "${localWorkspaceFolder}/.env"
+  ],
+  "containerEnv": {
+    "DATABASE_URL": "mysql+pymysql://expense:expense@host.docker.internal:3306/expensedb?charset=utf8mb4",
+    "REDIS_URL": "redis://host.docker.internal:6379/0",
+    "QDRANT_URL": "http://host.docker.internal:6333"
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "charliermarsh.ruff",
+        "ms-toolsai.jupyter",
+        "usernamehw.errorlens",
+        "tamasfe.even-better-toml"
+      ],
+      "settings": {
+        "[python]": {
+          "editor.defaultFormatter": "charliermarsh.ruff",
+          "editor.formatOnSave": true,
+          "editor.tabSize": 4
+        }
+      }
+    }
+  },
+  "postCreateCommand": "pip install -r requirements.txt && pip install --quiet ruff pytest"
+}

@@ -1,0 +1,26 @@
+# ---- Cốt lõi ----
+fastapi              # web framework — REST API + Swagger tự sinh (≈ Gin của Go)
+uvicorn[standard]    # server chạy FastAPI (≈ net/http listener)
+httpx                # HTTP client: TestClient + gọi LLM API (≈ net/http client)
+pydantic-settings    # đọc cấu hình từ env var/.env vào 1 object Settings
+
+# ---- Level 4: MySQL + SQLAlchemy ----
+sqlalchemy           # ORM (≈ GORM)
+pymysql              # driver MySQL
+cryptography         # pymysql cần nó để auth caching_sha2_password của MySQL 8
+
+# ---- Level 5: Auth ----
+pyjwt                # tạo + xác minh JWT
+bcrypt               # hash mật khẩu
+python-multipart     # đọc form login (OAuth2PasswordRequestForm trong Swagger)
+email-validator      # kiểm tra định dạng email cho Pydantic EmailStr
+
+# ---- Level 6: AI / dữ liệu ----
+numpy                # vector toán học (cosine similarity cho embeddings)
+pandas               # bảng dữ liệu + thống kê theo tháng (≈ Go slices + loop tay)
+
+# ---- AI E-commerce (lộ trình tuần 3-7) ----
+redis                # client Redis — cache (cache-aside pattern)
+qdrant-client        # client Qdrant — vector database cho RAG
+
+# pytest và ruff (dev tools) được cài riêng bởi devcontainer/docker-compose.

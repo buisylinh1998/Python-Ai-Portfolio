@@ -1,0 +1,106 @@
+services:
+  # Dịch vụ API chính — mọi thứ chạy trong đây, Windows không cài Python.
+  # Cách dùng:
+  #   docker compose up -d                    → chạy MySQL + API (nền)
+  #   docker compose run --rm python-dev      → vào shell trong container
+  #   (trong shell) cd expense-tracker && python main.py → API tại localhost:8000
+  python-dev:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: python-learning:3.13
+    container_name: python-learning-dev
+    working_dir: /workspace
+    volumes:
+      - .:/workspace          # code trên Windows "hiện diện" trong container
+    env_file:
+      - .env                  # JWT_SECRET, LLM_API_KEY... (không lên git)
+    environment:
+      # DATABASE_URL trỏ tới service "mysql" bên dưới (tên service = hostname,
+      # giống service name trong docker network của Go).
+      DATABASE_URL: mysql+pymysql://expense:expense@mysql:3306/expensedb?charset=utf8mb4
+      REDIS_URL: redis://redis:6379/0        # cache (tuần 3)
+      QDRANT_URL: http://qdrant:6333         # vector database cho RAG (tuần 6)
+    ports:
+      - "8000:8000"           # Swagger: http://localhost:8000/docs
+    stdin_open: true
+    tty: true
+    depends_on:
+      mysql:
+        condition: service_healthy   # chờ MySQL sẵn sàng rồi mới cho app khởi động
+      redis:
+        condition: service_healthy
+
+  # ---- Tuần 3: Redis — cache (image redis:7-alpine máy đã có sẵn) ----
+  redis:
+    image: redis:7-alpine
+    container_name: python-learning-cache
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # ---- Tuần 6: Qdrant — vector database lưu embeddings cho RAG ----
+  qdrant:
+    image: qdrant/qdrant
+    container_name: python-learning-vector
+    ports:
+      - "6333:6333"           # HTTP API
+      - "6334:6334"           # gRPC
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  # ---- Level 4: MySQL (image mysql:8.4 máy bạn đã có sẵn) ----
+  mysql:
+    image: mysql:8.4
+    container_name: python-learning-db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpass
+      MYSQL_DATABASE: expensedb
+      MYSQL_USER: expense
+      MYSQL_PASSWORD: expense
+    # utf8mb4 để lưu được tiếng Việt có dấu trong note
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "3306:3306"           # mở để dùng tool DB từ Windows (tuỳ chọn)
+    volumes:
+      - mysql_data:/var/lib/mysql   # dữ liệu sống sót qua việc xoá container
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-prootpass"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+
+  # ---- phpMyAdmin: giao diện web xem/sửa MySQL (image đã có sẵn trên máy) ----
+  # Mở: http://phpmyadmin.local  (hosts file đã trỏ về 127.0.0.1) hoặc http://localhost
+  # Đăng nhập: root / rootpass   (hoặc user thường: expense / expense)
+  phpmyadmin:
+    image: phpmyadmin:5.2.2
+    container_name: python-learning-pma
+    environment:
+      PMA_HOST: mysql        # tên service MySQL ở trên (giống hostname trong network)
+      PMA_PORT: 3306
+      UPLOAD_LIMIT: 50M
+    ports:
+      - "80:80"              # chiếm cổng 80 → phpmyadmin.local chạy không cần số cổng
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  # ---- Tuần RAG sau này (pgvector) — bật khi cần: ----
+  # db:
+  #   image: pgvector/pgvector:pg17
+  #   environment:
+  #     POSTGRES_USER: ai
+  #     POSTGRES_PASSWORD: ai
+  #     POSTGRES_DB: aidb
+  #   ports:
+  #     - "5433:5432"
+
+volumes:
+  mysql_data:
+  qdrant_data:

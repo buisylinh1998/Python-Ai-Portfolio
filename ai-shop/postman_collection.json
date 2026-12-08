@@ -1,0 +1,357 @@
+{
+	"info": {
+		"name": "AI Shop API",
+		"description": "Collection test project AI E-commerce (FastAPI + MySQL + Redis + Qdrant + Agent).\n\n**Thứ tự dùng:**\n1. Bật API: `docker compose run --service-ports --rm python-dev bash -c \"cd ai-shop && python main.py\"`\n2. Chạy **Auth → 1. Register** (lần đầu) rồi **Auth → 2. Login** — token tự lưu biến `{{token}}`\n3. Test theo folder từ trên xuống. Điểm cần soi được ghi trong description từng request.\n\nLogin dùng **x-www-form-urlencoded** (chuẩn OAuth2), không phải JSON.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"variable": [
+		{ "key": "baseUrl", "value": "http://localhost:8000" },
+		{ "key": "token", "value": "" }
+	],
+	"item": [
+		{
+			"name": "Meta",
+			"item": [
+				{
+					"name": "Health",
+					"request": {
+						"method": "GET",
+						"url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] }
+					}
+				}
+			]
+		},
+		{
+			"name": "Auth",
+			"item": [
+				{
+					"name": "1. Register",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"an@example.com\",\n  \"password\": \"password123\"\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] },
+						"description": "Chạy 1 lần. Nếu DB đã có user (đã chạy seed.py có admin@example.com) thì dùng Login luôn."
+					}
+				},
+				{
+					"name": "2. Login (tự lưu token)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Login thanh cong\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const body = pm.response.json();",
+									"pm.collectionVariables.set(\"token\", body.access_token);",
+									"console.log(\"Da luu token vao bien {{token}}\");"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "urlencoded",
+							"urlencoded": [
+								{ "key": "username", "value": "admin@example.com" },
+								{ "key": "password", "value": "password123" }
+							]
+						},
+						"url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] }
+					}
+				},
+				{
+					"name": "3. Me",
+					"request": {
+						"auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+						"method": "GET",
+						"url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] }
+					}
+				}
+			]
+		},
+		{
+			"name": "Products",
+			"auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+			"item": [
+				{
+					"name": "Create",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"Loa di dong\",\n  \"description\": \"Pin 20 gio\",\n  \"price\": 750000,\n  \"stock\": 15,\n  \"category\": \"Dien tu\"\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/products", "host": ["{{baseUrl}}"], "path": ["products"] }
+					}
+				},
+				{
+					"name": "List (lọc + tìm + phân trang)",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/products?limit=10&offset=0&sort_by=price&order=asc",
+							"host": ["{{baseUrl}}"],
+							"path": ["products"],
+							"query": [
+								{ "key": "category", "value": "Điện tử", "disabled": true },
+								{ "key": "keyword", "value": "tai nghe", "disabled": true },
+								{ "key": "max_price", "value": "1000000", "disabled": true },
+								{ "key": "in_stock_only", "value": "true", "disabled": true },
+								{ "key": "limit", "value": "10" },
+								{ "key": "offset", "value": "0" },
+								{ "key": "sort_by", "value": "price" },
+								{ "key": "order", "value": "asc" }
+							]
+						},
+						"description": "Bật/tắt từng query param để thử filter. Đủ 8 sản phẩm sau khi seed."
+					}
+				},
+				{
+					"name": "Detail — soi _cache miss→hit",
+					"request": {
+						"method": "GET",
+						"url": { "raw": "{{baseUrl}}/products/1", "host": ["{{baseUrl}}"], "path": ["products", "1"] },
+						"description": "⚡ REDIS TEST: Send 2 lần liền.\nLần 1: `_cache: \"miss\"` → lần 2: `_cache: \"hit\"` = cache-aside chạy đúng.\nSau đó PATCH sản phẩm này rồi GET lại → phải thấy giá MỚI (invalidate hoạt động)."
+					}
+				},
+				{
+					"name": "Patch (invalidate cache)",
+					"request": {
+						"method": "PATCH",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"price\": 999000\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/products/1", "host": ["{{baseUrl}}"], "path": ["products", "1"] },
+						"description": "Sau khi patch → gọi lại Detail → giá mới phải xuất hiện (cache đã bị xoá, không trả stale)."
+					}
+				},
+				{
+					"name": "Low-stock",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/products/low-stock?threshold=5",
+							"host": ["{{baseUrl}}"],
+							"path": ["products", "low-stock"],
+							"query": [{ "key": "threshold", "value": "5" }]
+						}
+					}
+				},
+				{
+					"name": "Delete",
+					"request": {
+						"method": "DELETE",
+						"url": { "raw": "{{baseUrl}}/products/9", "host": ["{{baseUrl}}"], "path": ["products", "9"] }
+					}
+				}
+			]
+		},
+		{
+			"name": "Orders",
+			"auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+			"item": [
+				{
+					"name": "Create (transaction trừ kho)",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"items\": [\n    {\"product_id\": 1, \"quantity\": 2},\n    {\"product_id\": 4, \"quantity\": 1}\n  ]\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] },
+						"description": "⚡ TRANSACTION TEST:\n1. Ghi lại stock sản phẩm trước khi đặt (Detail)\n2. Đặt hàng hợp lệ → total do SERVER tính từ giá DB\n3. Check lại Detail → stock đã bị trừ đúng số lượng\n4. Đặt vượt kho (quantity 99) → 400 và stock KHÔNG đổi (rollback)"
+					}
+				},
+				{
+					"name": "Create (mua vượt kho — mong 400)",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"items\": [\n    {\"product_id\": 3, \"quantity\": 99}\n  ]\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] },
+						"description": "Kỳ vọng: 400 'không đủ hàng'. Sau đó Detail product 3 → stock KHÔNG đổi = transaction rollback hoạt động."
+					}
+				},
+				{
+					"name": "My orders",
+					"request": {
+						"method": "GET",
+						"url": { "raw": "{{baseUrl}}/orders", "host": ["{{baseUrl}}"], "path": ["orders"] }
+					}
+				},
+				{
+					"name": "Detail",
+					"request": {
+						"method": "GET",
+						"url": { "raw": "{{baseUrl}}/orders/1", "host": ["{{baseUrl}}"], "path": ["orders", "1"] }
+					}
+				}
+			]
+		},
+		{
+			"name": "Stats",
+			"auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+			"item": [
+				{
+					"name": "Revenue theo tháng (cache 60s)",
+					"request": {
+						"method": "GET",
+						"url": { "raw": "{{baseUrl}}/stats/revenue", "host": ["{{baseUrl}}"], "path": ["stats", "revenue"] },
+						"description": "Số liệu này chính là nguồn mà Agent dùng khi trả lời câu hỏi doanh thu."
+					}
+				},
+				{
+					"name": "Top products",
+					"request": {
+						"method": "GET",
+						"url": { "raw": "{{baseUrl}}/stats/top-products", "host": ["{{baseUrl}}"], "path": ["stats", "top-products"] }
+					}
+				},
+				{
+					"name": "Summary (dashboard 1 phát)",
+					"request": {
+						"method": "GET",
+						"url": { "raw": "{{baseUrl}}/stats/summary", "host": ["{{baseUrl}}"], "path": ["stats", "summary"] },
+						"description": "Sau khi Agent trả lời, đối chiếu con số ở đây — AI không được lệch số."
+					}
+				}
+			]
+		},
+		{
+			"name": "Documents (RAG)",
+			"auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+			"item": [
+				{
+					"name": "List",
+					"request": {
+						"method": "GET",
+						"url": { "raw": "{{baseUrl}}/documents", "host": ["{{baseUrl}}"], "path": ["documents"] }
+					}
+				},
+				{
+					"name": "Create (re-index vào Qdrant)",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"title\": \"Chính sách hoàn tiền\",\n  \"content\": \"Chính sách hoàn tiền nội bộ:\\n1. Khách hàng được hoàn tiền 100% trong vòng 7 ngày kể từ ngày nhận hàng.\\n2. Sản phẩm phải còn nguyên tem mác, chưa qua sử dụng.\\n3. Hoàn tiền qua chuyển khoản trong 3-5 ngày làm việc sau khi duyệt.\\n4. Sản phẩm lỗi từ nhà sản xuất: hoàn tiền bất kể thời gian trong 30 ngày.\"\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/documents", "host": ["{{baseUrl}}"], "path": ["documents"] },
+						"description": "⚡ RAG INGEST TEST:\nTrước tiên xoá tài liệu cũ trong phpMyAdmin (bảng documents) vì chúng được lưu khi CHƯA có key (indexed=0).\nSau khi POST với key Gemini: response phải có \"indexed\": 2 (không phải 0) = vector đã lên Qdrant."
+					}
+				},
+				{
+					"name": "Create (tài liệu vận chuyển)",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"title\": \"Hướng dẫn vận chuyển\",\n  \"content\": \"Quy trình vận chuyển:\\n1. Đơn nội thành Hồ Chí Minh: giao trong 24 giờ.\\n2. Đơn ngoại thành và tỉnh: 2-4 ngày làm việc.\\n3. Miễn phí vận chuyển cho đơn hàng từ 500.000đ.\"\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/documents", "host": ["{{baseUrl}}"], "path": ["documents"] }
+					}
+				}
+			]
+		},
+		{
+			"name": "AI",
+			"auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+			"item": [
+				{
+					"name": "Agent Ask — bán chạy nhất",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"question\": \"Sản phẩm nào bán chạy nhất?\"\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/ai/ask", "host": ["{{baseUrl}}"], "path": ["ai", "ask"] },
+						"description": "⚡ AGENT TEST (có LLM_API_KEY):\n- answer = tiếng Việt tự nhiên, KHÔNG còn đuôi '(fallback cục bộ)'\n- tool_trace phải có get_sales_stats\n- ĐỐI CHIẾU số trong answer với Stats → Summary: phải khớp (AI không bịa)"
+					}
+				},
+				{
+					"name": "Agent Ask — tồn kho",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"question\": \"Kho nào đang sắp hết hàng?\"\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/ai/ask", "host": ["{{baseUrl}}"], "path": ["ai", "ask"] }
+					}
+				},
+				{
+					"name": "Agent Ask — tài liệu (RAG + citation)",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"question\": \"Chính sách hoàn tiền thế nào?\"\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/ai/ask", "host": ["{{baseUrl}}"], "path": ["ai", "ask"] },
+						"description": "Chỉ chạy sau khi đã re-index documents (indexed > 0). Kỳ vọng: tool search_docs + sources có tên tài liệu."
+					}
+				},
+				{
+					"name": "Chat Stream (SSE)",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"message\": \"Giới thiệu shop trong 2 câu\"\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/ai/chat/stream", "host": ["{{baseUrl}}"], "path": ["ai", "chat", "stream"] },
+						"description": "⚡ STREAMING TEST: Send → nhìn tab Body. Response là các dòng 'data: {\"delta\":...}' chảy ra TỪNG MIẾNG, dòng cuối 'data: [DONE]'. Postman hiện dần được (không mượt bằng curl -N nhưng đủ thấy)."
+					}
+				},
+				{
+					"name": "Search docs (semantic)",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"question\": \"Hoàn tiền trong bao lâu?\"\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/ai/search-docs", "host": ["{{baseUrl}}"], "path": ["ai", "search-docs"] },
+						"description": "⚡ RAG RETRIEVAL TEST: Kỳ vọng \"mode\": \"semantic (qdrant)\" + score dạng 0.xx (không phải keyword fallback). Chỉ chạy sau khi documents đã indexed."
+					}
+				}
+			]
+		}
+	]
+}

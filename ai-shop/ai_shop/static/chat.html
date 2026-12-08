@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Shop Assistant</title>
+<!--
+  CHAT UI — thuần HTML/CSS/JS, KHÔNG framework (dễ đọc cho người học backend).
+  Flow gọi API (khớp đúng kiến trúc backend):
+    user gõ → fetch POST /ai/public/chat/stream  (SSE: 'data: {"delta": "..."}')
+            → hiển thị từng delta ngay khi tới (hiệu ứng gõ chữ như ChatGPT)
+            → 'data: [DONE]' kết thúc
+            → sau đó gọi /ai/public/ask-lazy? KHÔNG — stream không trả tool_trace,
+              nên UI chỉ hiện answer; phần số liệu nguồn nằm trong chính câu trả lời.
+  Endpoint public (không JWT) — ai mở link cũng chat được; backend tự rate-limit theo IP.
+-->
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: "Segoe UI", system-ui, sans-serif;
+    background: #0f172a; color: #e2e8f0;
+    display: flex; justify-content: center; height: 100vh;
+  }
+  .chat-app {
+    width: 100%; max-width: 780px; display: flex; flex-direction: column;
+    border-left: 1px solid #1e293b; border-right: 1px solid #1e293b;
+  }
+  header {
+    padding: 14px 20px; background: #1e293b; border-bottom: 1px solid #334155;
+    display: flex; align-items: center; gap: 10px;
+  }
+  header .logo { font-size: 22px; }
+  header h1 { font-size: 16px; font-weight: 600; }
+  header p { font-size: 12px; color: #94a3b8; }
+  #messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+  .msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; line-height: 1.55; white-space: pre-wrap; }
+  .msg.user { align-self: flex-end; background: #2563eb; border-bottom-right-radius: 4px; }
+  .msg.bot  { align-self: flex-start; background: #1e293b; border: 1px solid #334155; border-bottom-left-radius: 4px; }
+  .msg.bot .meta { margin-top: 8px; padding-top: 6px; border-top: 1px dashed #334155; font-size: 11px; color: #94a3b8; }
+  .chip { display: inline-block; background: #334155; border-radius: 999px; padding: 1px 8px; margin: 2px 4px 0 0; font-size: 11px; color: #7dd3fc; }
+  .suggestions { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 20px 10px; }
+  .suggestions button {
+    background: #1e293b; color: #7dd3fc; border: 1px solid #334155; border-radius: 999px;
+    padding: 6px 12px; font-size: 12px; cursor: pointer;
+  }
+  .suggestions button:hover { background: #334155; }
+  form { display: flex; gap: 8px; padding: 12px 16px 16px; }
+  #input {
+    flex: 1; background: #1e293b; border: 1px solid #334155; color: #e2e8f0;
+    border-radius: 10px; padding: 12px 14px; font-size: 14px; outline: none;
+  }
+  #input:focus { border-color: #2563eb; }
+  button.send {
+    background: #2563eb; border: none; color: white; border-radius: 10px;
+    padding: 0 20px; font-size: 14px; cursor: pointer;
+  }
+  button.send:disabled { opacity: 0.5; cursor: not-allowed; }
+  .typing { color: #64748b; font-style: italic; }
+</style>
+</head>
+<body>
+<div class="chat-app">
+  <header>
+    <div class="logo">🛍️</div>
+    <div>
+      <h1>AI Shop Assistant</h1>
+      <p>Hỏi về doanh thu · sản phẩm bán chạy · tồn kho · chính sách — trả lời bởi Gemini, số liệu từ database</p>
+    </div>
+  </header>
+
+  <div id="messages">
+    <div class="msg bot">Xin chào! Tôi có thể trả lời câu hỏi về hoạt động kinh doanh của cửa hàng.
+      <div class="meta">Ví dụ bên dưới — hoặc gõ bất cứ câu gì</div>
+    </div>
+  </div>
+
+  <div class="suggestions">
+    <button onclick="ask(this.textContent)">Sản phẩm nào bán chạy nhất?</button>
+    <button onclick="ask(this.textContent)">Kho nào đang sắp hết hàng?</button>
+    <button onclick="ask(this.textContent)">Doanh thu tháng này thế nào?</button>
+    <button onclick="ask(this.textContent)">Chính sách hoàn tiền thế nào?</button>
+  </div>
+
+  <form id="chat-form">
+    <input id="input" autocomplete="off" placeholder="Nhập câu hỏi... (Enter để gửi)">
+    <button class="send" type="submit" id="sendBtn">Gửi</button>
+  </form>
+</div>
+
+<script>
+const messagesEl = document.getElementById("messages");
+const inputEl = document.getElementById("input");
+const sendBtn = document.getElementById("sendBtn");
+
+function scrollBottom() { messagesEl.scrollTop = messagesEl.scrollHeight; }
+
+function addUserMsg(text) {
+  const div = document.createElement("div");
+  div.className = "msg user";
+  div.textContent = text;
+  messagesEl.appendChild(div);
+  scrollBottom();
+}
+
+function addBotMsg() {
+  const div = document.createElement("div");
+  div.className = "msg bot";
+  div.innerHTML = '<span class="typing">đang suy nghĩ...</span>';
+  messagesEl.appendChild(div);
+  scrollBottom();
+  return div;
+}
+
+let busy = false;
+
+async function ask(text) {
+  text = (text || inputEl.value).trim();
+  if (!text || busy) return;
+  busy = true; sendBtn.disabled = true;
+  inputEl.value = "";
+  addUserMsg(text);
+
+  const botDiv = addBotMsg();
+  let answer = "";
+
+  try {
+    // STREAMING SSE — đọc từng dòng 'data: {...}' từ fetch stream (tuần 5)
+    const res = await fetch("/ai/public/chat/stream", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: text }),
+    });
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    botDiv.innerHTML = "";
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+
+      // SSE các event cách nhau bằng dòng trống — tách theo \n\n
+      const parts = buffer.split("\n\n");
+      buffer = parts.pop();          // phần chưa hoàn chỉnh giữ lại
+      for (const part of parts) {
+        const line = part.trim();
+        if (!line.startsWith("data: ")) continue;
+        const payload = line.slice(6);
+        if (payload === "[DONE]") continue;
+        const obj = JSON.parse(payload);
+        if (obj.delta) {
+          answer += obj.delta;                    // ghép từng miếng chữ
+          botDiv.textContent = answer;            // hiệu ứng chữ chạy
+          scrollBottom();
+        }
+        if (obj.error) { answer += "\n⚠️ " + obj.error; botDiv.textContent = answer; }
+      }
+    }
+
+    if (!answer) answer = "(không nhận được câu trả lời)";
+    botDiv.textContent = answer;
+    botDiv.insertAdjacentHTML(
+      "beforeend",
+      '<div class="meta">🤖 Gemini · số liệu từ MySQL/Qdrant · <a style="color:#7dd3fc" href="/docs">API</a></div>'
+    );
+  } catch (err) {
+    botDiv.textContent = "⚠️ Lỗi kết nối: " + err.message;
+  }
+
+  busy = false; sendBtn.disabled = false;
+  scrollBottom();
+}
+
+document.getElementById("chat-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  ask(inputEl.value);
+});
+inputEl.focus();
+</script>
+</body>
+</html>

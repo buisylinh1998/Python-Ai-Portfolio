@@ -1,0 +1,311 @@
+{
+	"info": {
+		"name": "Expense Tracker API",
+		"description": "Collection test đầy đủ cho project Python (FastAPI + MySQL + JWT + AI).\n\n**Thứ tự dùng:**\n1. Bật API: `docker compose run --service-ports --rm python-dev bash -c \"cd expense-tracker && python main.py\"`\n2. Chạy request **Auth → Register** (tạo user)\n3. Chạy request **Auth → Login** — token tự lưu vào biến `{{token}}`\n4. Từ đó mọi request có sẵn Bearer token, bấm Send thoải mái\n\nLưu ý: `Login` dùng **x-www-form-urlencoded** (chuẩn OAuth2), KHÔNG phải JSON.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"variable": [
+		{ "key": "baseUrl", "value": "http://localhost:8000" },
+		{ "key": "token", "value": "" }
+	],
+	"item": [
+		{
+			"name": "Meta",
+			"item": [
+				{
+					"name": "Health",
+					"request": {
+						"method": "GET",
+						"url": { "raw": "{{baseUrl}}/health", "host": ["{{baseUrl}}"], "path": ["health"] }
+					}
+				}
+			]
+		},
+		{
+			"name": "Auth",
+			"item": [
+				{
+					"name": "1. Register",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"email\": \"an@example.com\",\n  \"password\": \"password123\"\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/auth/register", "host": ["{{baseUrl}}"], "path": ["auth", "register"] },
+						"description": "Đăng ký user. Chạy 1 lần — chạy lại sẽ 400 (email trùng). Đổi email nếu muốn user mới."
+					}
+				},
+				{
+					"name": "2. Login (tự lưu token)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"type": "text/javascript",
+								"exec": [
+									"pm.test(\"Login thanh cong\", function () {",
+									"    pm.response.to.have.status(200);",
+									"});",
+									"const body = pm.response.json();",
+									"pm.collectionVariables.set(\"token\", body.access_token);",
+									"console.log(\"Da luu token vao bien {{token}}\");"
+								]
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [],
+						"body": {
+							"mode": "urlencoded",
+							"urlencoded": [
+								{ "key": "username", "value": "an@example.com" },
+								{ "key": "password", "value": "password123" }
+							]
+						},
+						"url": { "raw": "{{baseUrl}}/auth/login", "host": ["{{baseUrl}}"], "path": ["auth", "login"] },
+						"description": "Login dạng **x-www-form-urlencoded** (chuẩn OAuth2). Script test tự lưu access_token vào biến collection — các request sau dùng luôn."
+					}
+				},
+				{
+					"name": "3. Me (ai đang login?)",
+					"request": {
+						"auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+						"method": "GET",
+						"url": { "raw": "{{baseUrl}}/auth/me", "host": ["{{baseUrl}}"], "path": ["auth", "me"] }
+					}
+				}
+			]
+		},
+		{
+			"name": "Expenses",
+			"auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+			"item": [
+				{
+					"name": "Create",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"amount\": 50000,\n  \"category\": \"food\",\n  \"note\": \"an trua\"\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/expenses", "host": ["{{baseUrl}}"], "path": ["expenses"] }
+					}
+				},
+				{
+					"name": "List (phân trang + sắp xếp)",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/expenses?limit=20&offset=0&sort_by=date&order=desc",
+							"host": ["{{baseUrl}}"],
+							"path": ["expenses"],
+							"query": [
+								{ "key": "limit", "value": "20" },
+								{ "key": "offset", "value": "0" },
+								{ "key": "sort_by", "value": "date" },
+								{ "key": "order", "value": "desc" }
+							]
+						}
+					}
+				},
+				{
+					"name": "List (lọc category + min_amount)",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/expenses?category=food&min_amount=40000",
+							"host": ["{{baseUrl}}"],
+							"path": ["expenses"],
+							"query": [
+								{ "key": "category", "value": "food" },
+								{ "key": "min_amount", "value": "40000" }
+							]
+						}
+					}
+				},
+				{
+					"name": "Detail",
+					"request": {
+						"method": "GET",
+						"url": { "raw": "{{baseUrl}}/expenses/1", "host": ["{{baseUrl}}"], "path": ["expenses", "1"] }
+					}
+				},
+				{
+					"name": "Patch (sửa một phần)",
+					"request": {
+						"method": "PATCH",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"note\": \"da sua\"\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/expenses/1", "host": ["{{baseUrl}}"], "path": ["expenses", "1"] }
+					}
+				},
+				{
+					"name": "Put (cập nhật đủ amount+category)",
+					"request": {
+						"method": "PUT",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"amount\": 60000,\n  \"category\": \"transport\"\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/expenses/1", "host": ["{{baseUrl}}"], "path": ["expenses", "1"] }
+					}
+				},
+				{
+					"name": "Delete",
+					"request": {
+						"method": "DELETE",
+						"url": { "raw": "{{baseUrl}}/expenses/1", "host": ["{{baseUrl}}"], "path": ["expenses", "1"] }
+					}
+				},
+				{
+					"name": "Stats (thống kê + lọc tháng)",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/expenses/stats",
+							"host": ["{{baseUrl}}"],
+							"path": ["expenses", "stats"],
+							"query": [{ "key": "month", "value": "2026-12", "disabled": true }]
+						}
+					}
+				},
+				{
+					"name": "Monthly (chuỗi theo tháng)",
+					"request": {
+						"method": "GET",
+						"url": { "raw": "{{baseUrl}}/expenses/monthly", "host": ["{{baseUrl}}"], "path": ["expenses", "monthly"] }
+					}
+				}
+			]
+		},
+		{
+			"name": "Categories",
+			"auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+			"item": [
+				{
+					"name": "List",
+					"request": {
+						"method": "GET",
+						"url": { "raw": "{{baseUrl}}/categories", "host": ["{{baseUrl}}"], "path": ["categories"] }
+					}
+				},
+				{
+					"name": "Create",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"name\": \"education\"\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/categories", "host": ["{{baseUrl}}"], "path": ["categories"] }
+					}
+				}
+			]
+		},
+		{
+			"name": "Budgets",
+			"auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+			"item": [
+				{
+					"name": "Create (đặt ngân sách tháng)",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"month\": \"2026-12\",\n  \"amount\": 5000000\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/budgets", "host": ["{{baseUrl}}"], "path": ["budgets"] }
+					}
+				},
+				{
+					"name": "Update (PUT theo tháng)",
+					"request": {
+						"method": "PUT",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"amount\": 6000000\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/budgets/2026-12", "host": ["{{baseUrl}}"], "path": ["budgets", "2026-12"] }
+					}
+				},
+				{
+					"name": "List",
+					"request": {
+						"method": "GET",
+						"url": { "raw": "{{baseUrl}}/budgets", "host": ["{{baseUrl}}"], "path": ["budgets"] }
+					}
+				},
+				{
+					"name": "Status (còn bao nhiêu / đã dùng %)",
+					"request": {
+						"method": "GET",
+						"url": {
+							"raw": "{{baseUrl}}/budgets/status?month=2026-12",
+							"host": ["{{baseUrl}}"],
+							"path": ["budgets", "status"],
+							"query": [{ "key": "month", "value": "2026-12" }]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "AI",
+			"auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{token}}", "type": "string" }] },
+			"item": [
+				{
+					"name": "Ask (hỏi đáp chi tiêu)",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"question\": \"Toi tieu nhieu tien nhat vao dau?\"\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/ai/ask", "host": ["{{baseUrl}}"], "path": ["ai", "ask"] },
+						"description": "Không cấu hình LLM_API_KEY → source = \"fallback\" (vẫn đúng số liệu từ DB). Điền key trong .env → source = \"llm\"."
+					}
+				},
+				{
+					"name": "Search (tìm theo ý nghĩa)",
+					"request": {
+						"method": "POST",
+						"header": [{ "key": "Content-Type", "value": "application/json" }],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n  \"query\": \"an\",\n  \"limit\": 5\n}",
+							"options": { "raw": { "language": "json" } }
+						},
+						"url": { "raw": "{{baseUrl}}/ai/search", "host": ["{{baseUrl}}"], "path": ["ai", "search"] }
+					}
+				},
+				{
+					"name": "Forecast (dự đoán tháng tới)",
+					"request": {
+						"method": "GET",
+						"url": { "raw": "{{baseUrl}}/ai/forecast", "host": ["{{baseUrl}}"], "path": ["ai", "forecast"] }
+					}
+				}
+			]
+		}
+	]
+}

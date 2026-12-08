@@ -1,8 +1,8 @@
-# Python cho AI Engineer — `C:\learning\python`
+# Python  choAI Engineer — `C:\learning\python`
 
 **Mọi thứ chạy trong Docker. Windows KHÔNG cài Python.**
 
-Lộ trình 30 ngày: xem `ROADMAP.md`. Bài học: `practice/dayXX/` (đề) + `practice/dayXX-solution/` (đáp án).
+xem `ROADMAP.md`. Bài học: `practice/dayXX/` (đề) + `practice/dayXX-solution/`
 
 ## Cấu trúc
 
@@ -15,7 +15,7 @@ python/
 ├── .env / .env.example              # API key (từ tuần 3)
 └── practice/
     ├── day01/                       # đề bài hôm nay
-    └── day01-solution/              # đáp án — KHÔNG mở trước khi tự làm
+    └── day01-solution/              # đáp án —
 ```
 
 ## Cách bắt đầu

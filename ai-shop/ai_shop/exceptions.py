@@ -23,6 +23,13 @@ class AuthError(AppError):
     """Chưa đăng nhập / sai thông tin / token hỏng → HTTP 401."""
 
 
+class PermissionDenied(AppError):
+    """Đã đăng nhập nhưng không đủ vai trò (vd customer gọi endpoint admin) → HTTP 403.
+
+    Phân biệt chuẩn HTTP: 401 = "mày là ai?" (chưa xác thực),
+    403 = "ta biết mày là ai rồi, nhưng mày không được phép" (phân quyền)."""
+
+
 class LLMError(AppError):
     """Gọi nhà cung cấp AI thất bại / chưa cấu hình → HTTP 503."""
 

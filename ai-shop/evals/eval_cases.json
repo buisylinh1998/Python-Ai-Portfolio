@@ -1,0 +1,15 @@
+{
+  "description": "Agent Evaluation (tuần 7) — mỗi case: câu hỏi thực tế + tool agent PHẢI chọn. Chạy: python evals/run_evals.py",
+  "cases": [
+    { "question": "Sản phẩm nào bán chạy nhất?", "expected_tool": "get_sales_stats" },
+    { "question": "Doanh thu tháng này thế nào?", "expected_tool": "get_sales_stats" },
+    { "question": "Doanh thu thay đổi ra sao?", "expected_tool": "get_sales_stats" },
+    { "question": "Kho nào đang sắp hết hàng?", "expected_tool": "get_low_stock" },
+    { "question": "Tồn kho còn bao nhiêu?", "expected_tool": "get_low_stock" },
+    { "question": "Chính sách hoàn tiền thế nào?", "expected_tool": "search_docs" },
+    { "question": "Tìm tài liệu vận chuyển giúp tôi", "expected_tool": "search_docs" },
+    { "question": "tai nghe giá bao nhiêu?", "expected_tool": "search_products" },
+    { "question": "Shop có bán chuột gaming không?", "expected_tool": "search_products" },
+    { "question": "Giảm giá 20% cho sản phẩm 3", "expected_tool": "apply_discount" }
+  ]
+}

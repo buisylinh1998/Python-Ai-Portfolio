@@ -14,7 +14,10 @@ class AuthService:
             raise ValidationError("Mật khẩu tối thiểu 8 ký tự")
         if self.users.get_by_email(email) is not None:
             raise ValidationError("Email này đã được đăng ký")
-        return self.users.create(email, hash_password(password))
+        # BOOTSTRAP PHÂN QUYỀN: user ĐẦU TIÊN của hệ thống = admin (pattern chuẩn —
+        # hệ trống cần ít nhất 1 người có quyền cao nhất). Các user sau = customer.
+        role = "admin" if self.users.count() == 0 else "customer"
+        return self.users.create(email, hash_password(password), role=role)
 
     def authenticate(self, email: str, password: str) -> User:
         user = self.users.get_by_email(email)

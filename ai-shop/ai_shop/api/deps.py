@@ -25,3 +25,13 @@ def get_current_user(
     if user is None:
         raise AuthError("Tài khoản không tồn tại")
     return user
+
+
+def get_current_admin(user: User = Depends(get_current_user)) -> User:
+    """PHÂN QUYỀN (authorization): endpoint khai báo Depends(get_current_admin)
+    chỉ cho role='admin' đi qua — customer → PermissionDenied (403).
+    (401 = chưa biết là ai; 403 = biết rồi nhưng không đủ quyền.)"""
+    if user.role != "admin":
+        from ..exceptions import PermissionDenied
+        raise PermissionDenied(f"Hành động này chỉ dành cho admin (bạn là {user.role})")
+    return user

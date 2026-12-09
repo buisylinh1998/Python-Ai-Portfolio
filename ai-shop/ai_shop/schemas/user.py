@@ -10,12 +10,14 @@ class UserCreate(BaseModel):
 
 
 class UserOut(BaseModel):
-    """KHÔNG có password_hash — không bao giờ trả mật khẩu ra ngoài."""
+    """KHÔNG có password_hash — không bao giờ trả mật khẩu ra ngoài.
+    role = phân quyền ("admin"/"customer") — UI hiển thị theo vai."""
 
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     email: EmailStr
+    role: str
     created_at: datetime
 
 

@@ -21,7 +21,7 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy.orm import Session
 
-from ..core import llm
+from ..core import guardrails, llm
 from ..core.config import settings
 from ..core.database import get_db
 from ..schemas import AgentAnswer, AskRequest, ChatRequest
@@ -34,6 +34,12 @@ router = APIRouter(prefix="/ai/public", tags=["ai public"])
 WINDOW_SECONDS = 60
 MAX_REQUESTS = 15  # đủ chat vui vẻ, chặn bot quét
 _request_log: dict[str, deque] = defaultdict(deque)
+
+# ---- State Management đa lượt (tuần 7): nhớ hội thoại theo session_id ----
+# In-memory demo (restart = mất, nhiều instance không chia sẻ) — production:
+# lưu Redis/DB. Mỗi session giữ tối đa 8 message (4 lượt) để context không phình.
+MAX_HISTORY = 8
+_sessions: dict[str, list[dict]] = defaultdict(list)
 
 
 def _rate_limited(ip: str) -> bool:
@@ -53,7 +59,17 @@ async def public_ask(payload: AskRequest, request: Request, db: Session = Depend
             status_code=429,
             content={"detail": "Bạn gửi hơi nhanh — chờ 1 phút rồi thử lại nhé."},
         )
-    return await AgentService(db).ask(payload.question)
+
+    # STATE ĐA LƯỢT: gửi kèm ngữ cảnh các lượt trước nếu client có session_id
+    history = _sessions[payload.session_id][-MAX_HISTORY:] if payload.session_id else None
+    result = await AgentService(db).ask(payload.question, history=history)
+
+    if payload.session_id:
+        history_log = _sessions[payload.session_id]
+        history_log.append({"role": "user", "content": payload.question})
+        history_log.append({"role": "assistant", "content": result["answer"]})
+        del history_log[:-MAX_HISTORY]
+    return result
 
 
 @router.post("/chat/stream", summary="Streaming chat — không cần đăng nhập (SSE)")
@@ -65,11 +81,18 @@ async def public_stream(payload: ChatRequest, request: Request):
         )
 
     async def event_generator():
+        try:
+            message = guardrails.guard_user_question(payload.message)
+        except Exception as e:
+            yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
+            yield "data: [DONE]\n\n"
+            return
+
         if settings.llm_api_key:
             try:
                 async for delta in llm.chat_stream([
                     {"role": "system", "content": CHAT_SYSTEM_PROMPT},
-                    {"role": "user", "content": payload.message},
+                    {"role": "user", "content": guardrails.wrap_user_content(message)},
                 ]):
                     yield f"data: {json.dumps({'delta': delta}, ensure_ascii=False)}\n\n"
             except Exception as e:

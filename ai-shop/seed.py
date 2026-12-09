@@ -62,14 +62,14 @@ def seed() -> None:
         CategoryRepository(db).seed_defaults()
         categories = {c.name: c for c in db.query(Category).all()}
 
-        # ---- user demo ----
+        # ---- user demo (admin — để test Postman đủ quyền) ----
         user = db.query(User).filter(User.email == DEMO_EMAIL).first()
         if user is None:
-            user = User(email=DEMO_EMAIL, password_hash=hash_password(DEMO_PASSWORD))
+            user = User(email=DEMO_EMAIL, password_hash=hash_password(DEMO_PASSWORD), role="admin")
             db.add(user)
             db.commit()
             db.refresh(user)
-            print(f"✓ User demo: {DEMO_EMAIL} / {DEMO_PASSWORD}")
+            print(f"✓ User demo (admin): {DEMO_EMAIL} / {DEMO_PASSWORD}")
 
         # ---- sản phẩm ----
         created_products = []

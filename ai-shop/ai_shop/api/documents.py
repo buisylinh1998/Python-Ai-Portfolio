@@ -11,7 +11,7 @@ from ..core.database import get_db
 from ..models import User
 from ..repositories import DocumentRepository
 from ..services import DocumentService
-from .deps import get_current_user
+from .deps import get_current_admin, get_current_user
 
 router = APIRouter(prefix="/documents", tags=["documents"])
 
@@ -27,10 +27,10 @@ def list_documents(user: User = Depends(get_current_user), db: Session = Depends
     return DocumentRepository(db).list()
 
 
-@router.post("", status_code=201, summary="Thêm tài liệu + INDEX vào Qdrant (RAG ingest)")
+@router.post("", status_code=201, summary="Thêm tài liệu + INDEX vào Qdrant (chỉ ADMIN)")
 async def create_document(
     payload: DocumentCreate,
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_admin),   # PHÂN QUYỀN: tài liệu ảnh hưởng câu trả lời RAG
     db: Session = Depends(get_db),
 ):
     # async def vì pipeline gọi LLM API (embeddings) — bài Async/Await tuần 2

@@ -23,6 +23,7 @@ from sqlalchemy.orm import sessionmaker
 
 from ai_shop.core.database import Base, get_db
 from ai_shop.main import create_app
+from ai_shop.api import public_ai
 
 
 @pytest.fixture
@@ -36,6 +37,18 @@ def client(tmp_path, monkeypatch):
 
     # audit log của test ghi vào file tạm
     monkeypatch.setattr("ai_shop.api.orders.AUDIT_FILE", tmp_path / "orders.log")
+
+    # PROMPT CACHE + RATE LIMIT phải vô hiệu trong test:
+    # - Redis thật đang chạy → answer cache chờm test này sang test khác (stale!)
+    # - rate limit đếm dồn theo IP "testclient" → vượt 15 req → 429 oan uổng
+    # LƯU Ý monkeypatch: agent_service import hàm cache THEO TÊN lúc import
+    # → phải patch đúng namespace nó dùng, không chỉ patch module cache.
+    monkeypatch.setattr("ai_shop.core.cache.get_json", lambda key: None)
+    monkeypatch.setattr("ai_shop.core.cache.set_json", lambda key, value, ttl_seconds=300: None)
+    monkeypatch.setattr("ai_shop.services.agent_service.cache_get_json", lambda key: None)
+    monkeypatch.setattr("ai_shop.services.agent_service.cache_set_json", lambda key, value, ttl_seconds=300: None)
+    public_ai._request_log.clear()
+    public_ai._sessions.clear()
 
     TestingSession = sessionmaker(bind=engine, expire_on_commit=False)
 

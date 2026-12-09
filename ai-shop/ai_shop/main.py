@@ -22,7 +22,7 @@ from sqlalchemy.orm import sessionmaker
 from .api import ai, auth, documents, orders, products, public_ai, stats
 from .core.config import settings
 from .core.database import Base, engine
-from .exceptions import AppError, AuthError, ExternalServiceError, LLMError, NotFoundError, ValidationError
+from .exceptions import AppError, AuthError, ExternalServiceError, LLMError, NotFoundError, PermissionDenied, ValidationError
 from .models import Category
 from .repositories import CategoryRepository
 
@@ -72,6 +72,7 @@ def create_app(app_engine: Engine | None = None) -> FastAPI:
     app.add_exception_handler(ValidationError, _error_handler(400))
     app.add_exception_handler(NotFoundError, _error_handler(404))
     app.add_exception_handler(AuthError, _error_handler(401))
+    app.add_exception_handler(PermissionDenied, _error_handler(403))
     app.add_exception_handler(LLMError, _error_handler(503))
     app.add_exception_handler(ExternalServiceError, _error_handler(503))
     app.add_exception_handler(IntegrityError, _error_handler(400))

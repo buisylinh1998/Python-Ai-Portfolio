@@ -12,14 +12,14 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
-from ..core import llm
+from ..core import guardrails, llm
 from ..core.config import settings
 from ..core.database import get_db
 from ..models import User
 from ..schemas import AgentAnswer, AskRequest, ChatRequest, DocSearchResponse
 from ..services import AgentService, DocumentService
 from ..services.agent_service import CHAT_SYSTEM_PROMPT
-from .deps import get_current_user
+from .deps import get_current_admin, get_current_user
 
 router = APIRouter(prefix="/ai", tags=["ai"])
 
@@ -35,6 +35,27 @@ async def ask(
     return await AgentService(db).ask(payload.question)
 
 
+# ---- HUMAN APPROVAL (tuần 7) — duyệt/từ chối tool GHI ĐỔI dữ liệu ----
+
+@router.post("/approvals/{approval_id}/approve", summary="✅ Duyệt phiếu (chỉ ADMIN) → thực thi tool ghi dữ liệu")
+async def approve(
+    approval_id: str,
+    user: User = Depends(get_current_admin),   # HUMAN APPROVAL = "người có quyền" duyệt
+    db: Session = Depends(get_db),
+):
+    from ..services.agent_service import execute_approved
+    return execute_approved(approval_id, db)
+
+
+@router.post("/approvals/{approval_id}/reject", summary="🚫 Từ chối phiếu (chỉ ADMIN)")
+async def reject(
+    approval_id: str,
+    user: User = Depends(get_current_admin),
+):
+    from ..services.agent_service import reject_pending
+    return reject_pending(approval_id)
+
+
 @router.post("/chat/stream", summary="STREAMING: trả lời chạy ra từng miếng (SSE)")
 async def chat_stream(
     payload: ChatRequest,
@@ -46,11 +67,19 @@ async def chat_stream(
    Có key  → passthrough từng delta từ provider (llm.chat_stream)
     Không key → tự bẻ câu trả lời fallback thành từng từ yield ra (cùng format!)"""
     async def event_generator():
+        # INPUT GUARDRAIL (checklist 7): chặn injection cả trên đường streaming
+        try:
+            message = guardrails.guard_user_question(payload.message)
+        except Exception as e:
+            yield f"data: {json.dumps({'error': str(e)}, ensure_ascii=False)}\n\n"
+            yield "data: [DONE]\n\n"
+            return
+
         if settings.llm_api_key:
             try:
                 async for delta in llm.chat_stream([
                     {"role": "system", "content": CHAT_SYSTEM_PROMPT},
-                    {"role": "user", "content": payload.message},
+                    {"role": "user", "content": guardrails.wrap_user_content(message)},
                 ]):
                     yield f"data: {json.dumps({'delta': delta}, ensure_ascii=False)}\n\n"
             except Exception as e:

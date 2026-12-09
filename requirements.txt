@@ -22,5 +22,7 @@ pandas               # bảng dữ liệu + thống kê theo tháng (≈ Go slic
 # ---- AI E-commerce (lộ trình tuần 3-7) ----
 redis                # client Redis — cache (cache-aside pattern)
 qdrant-client        # client Qdrant — vector database cho RAG
+mcp<2                # MCP (Model Context Protocol) — expose tools cho AI client ngoài.
+                     # ghim <2: API v1 (FastMCP) ổn định & tài liệu đầy đủ; v2 đổi tên class
 
 # pytest và ruff (dev tools) được cài riêng bởi devcontainer/docker-compose.

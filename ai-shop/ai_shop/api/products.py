@@ -8,15 +8,15 @@ from ..core.database import get_db
 from ..models import User
 from ..schemas import ProductCreate, ProductOut, ProductPage, ProductUpdate
 from ..services import ProductService
-from .deps import get_current_user
+from .deps import get_current_admin, get_current_user
 
 router = APIRouter(prefix="/products", tags=["products"])
 
 
-@router.post("", status_code=201, response_model=ProductOut, summary="Tạo sản phẩm")
+@router.post("", status_code=201, response_model=ProductOut, summary="Tạo sản phẩm (chỉ ADMIN)")
 def create_product(
     payload: ProductCreate,
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_admin),   # PHÂN QUYỀN: admin mới được ghi
     db: Session = Depends(get_db),
 ):
     return ProductService(db).create(payload)
@@ -62,11 +62,11 @@ def get_product(
     return ProductService(db).detail(product_id)
 
 
-@router.patch("/{product_id}", response_model=ProductOut, summary="Sửa một phần (tự invalidate cache)")
+@router.patch("/{product_id}", response_model=ProductOut, summary="Sửa một phần (chỉ ADMIN, tự invalidate cache)")
 def update_product(
     product_id: int,
     payload: ProductUpdate,
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
     changes = payload.model_dump(exclude_unset=True)
@@ -76,10 +76,10 @@ def update_product(
     return ProductService(db).update(product_id, changes)
 
 
-@router.delete("/{product_id}", response_model=ProductOut, summary="Xoá sản phẩm")
+@router.delete("/{product_id}", response_model=ProductOut, summary="Xoá sản phẩm (chỉ ADMIN)")
 def delete_product(
     product_id: int,
-    user: User = Depends(get_current_user),
+    user: User = Depends(get_current_admin),
     db: Session = Depends(get_db),
 ):
     return ProductService(db).delete(product_id)

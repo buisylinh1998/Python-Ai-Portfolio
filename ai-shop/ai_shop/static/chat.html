@@ -113,6 +113,13 @@ function addBotMsg() {
 
 let busy = false;
 
+// STATE ĐA LƯỢT: session id lưu localStorage — bot nhớ ngữ cảnh giữa các lượt chat
+let sessionId = localStorage.getItem("chat_session");
+if (!sessionId) {
+  sessionId = crypto.randomUUID().slice(0, 12);
+  localStorage.setItem("chat_session", sessionId);
+}
+
 async function ask(text) {
   text = (text || inputEl.value).trim();
   if (!text || busy) return;
@@ -124,47 +131,30 @@ async function ask(text) {
   let answer = "";
 
   try {
-    // STREAMING SSE — đọc từng dòng 'data: {...}' từ fetch stream (tuần 5)
-    const res = await fetch("/ai/public/chat/stream", {
+    // GỌI AGENT (có tool + memory qua session_id) — KHÔNG phải stream thuần:
+    // đổi lại bot trả lời có SỐ LIỆU THẬT từ MySQL/Qdrant + tool_trace minh bạch
+    const res = await fetch("/ai/public/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text }),
+      body: JSON.stringify({ question: text, session_id: sessionId }),
     });
+    const data = await res.json();
 
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    botDiv.innerHTML = "";
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-
-      // SSE các event cách nhau bằng dòng trống — tách theo \n\n
-      const parts = buffer.split("\n\n");
-      buffer = parts.pop();          // phần chưa hoàn chỉnh giữ lại
-      for (const part of parts) {
-        const line = part.trim();
-        if (!line.startsWith("data: ")) continue;
-        const payload = line.slice(6);
-        if (payload === "[DONE]") continue;
-        const obj = JSON.parse(payload);
-        if (obj.delta) {
-          answer += obj.delta;                    // ghép từng miếng chữ
-          botDiv.textContent = answer;            // hiệu ứng chữ chạy
-          scrollBottom();
-        }
-        if (obj.error) { answer += "\n⚠️ " + obj.error; botDiv.textContent = answer; }
-      }
+    if (data.detail) {                       // 429 rate limit hoặc lỗi khác
+      answer = "⚠️ " + data.detail;
+    } else {
+      answer = data.answer || "(không nhận được câu trả lời)";
     }
-
-    if (!answer) answer = "(không nhận được câu trả lời)";
     botDiv.textContent = answer;
-    botDiv.insertAdjacentHTML(
-      "beforeend",
-      '<div class="meta">🤖 Gemini · số liệu từ MySQL/Qdrant · <a style="color:#7dd3fc" href="/docs">API</a></div>'
-    );
+
+    // hiển thị tool đã chạy + nguồn dữ liệu — minh bạch "AI nói gì, từ đâu"
+    const chips = [];
+    (data.tool_trace || []).forEach(t => chips.push(`🔧 ${t.tool}`));
+    (data.sources || []).forEach(s => chips.push(`📌 ${s.type}: ${s.ref}`));
+    if (data.pending_approval) chips.push(`⏸ chờ duyệt: ${data.pending_approval.approval_id}`);
+    if (chips.length) {
+      botDiv.insertAdjacentHTML("beforeend", '<div class="meta">' + chips.join(" ") + "</div>");
+    }
   } catch (err) {
     botDiv.textContent = "⚠️ Lỗi kết nối: " + err.message;
   }

@@ -228,17 +228,23 @@ class AgentService:
             cached["debug"] = {**debug_info, "cache": "hit"}
             return cached
 
+        def _with_tokens(result: dict) -> dict:
+            """Gắn token usage + ƯỚC TÍNH CHI PHÍ USD vào debug (cost tracking)."""
+            tokens = result.pop("token_usage", {"prompt": 0, "completion": 0, "total": 0, "llm_calls": 0})
+            cost = (tokens["prompt"] * settings.llm_cost_input_per_1m
+                    + tokens["completion"] * settings.llm_cost_output_per_1m) / 1_000_000
+            result["debug"] = {**debug_info, "cache": "miss",
+                               "tokens": {**tokens, "cost_usd_estimate": round(cost, 6)}}
+            return result
+
         if settings.llm_api_key:
             try:
                 result = await self._ask_with_llm(question, history)
             except Exception as e:
                 logger.warning("[Agent] LLM lỗi (%s) → rơi về fallback", e)
             else:
-                result["debug"] = {**debug_info, "cache": "miss"}
-                return self._finish(result, cache_key)
-        result = await self._ask_fallback(question)
-        result["debug"] = {**debug_info, "cache": "miss"}
-        return self._finish(result, cache_key)
+                return self._finish(_with_tokens(result), cache_key)
+        return self._finish(_with_tokens(await self._ask_fallback(question)), cache_key)
 
     def _finish(self, result: dict, cache_key: str) -> dict:
         """Xử lý tập trung SAU khi có answer, TRƯỚC khi trả client:
@@ -262,12 +268,20 @@ class AgentService:
         tool_trace: list[dict] = []
         sources: list[dict] = []
 
+        # ---- COST TRACKING: đếm token CỦA CHÍNH REQUEST NÀY (mọi bước loop cộng dồn)
+        tokens = {"prompt": 0, "completion": 0, "total": 0, "llm_calls": 0}
+
         for step in range(1, MAX_STEPS + 1):
             # TRACE: thấy đúng context gửi đi — trả lời câu hỏi "từ đâu ra câu này"
             logger.info("[Agent] bước %d/%d → gửi %d message cho LLM (cuối: %r)",
                         step, MAX_STEPS, len(messages), messages[-1]["content"][:120])
 
-            reply = await llm.chat(messages, tools=TOOL_SCHEMAS)
+            reply, usage = await llm.chat(messages, tools=TOOL_SCHEMAS)
+            tokens["llm_calls"] += 1
+            if usage:
+                tokens["prompt"] += usage.get("prompt_tokens", 0)
+                tokens["completion"] += usage.get("completion_tokens", 0)
+                tokens["total"] += usage.get("total_tokens", 0)
 
             tool_calls = reply.get("tool_calls")
             if not tool_calls:
@@ -277,6 +291,7 @@ class AgentService:
                     "answer": (reply.get("content") or "").strip(),
                     "tool_trace": tool_trace,
                     "sources": sources,
+                    "token_usage": tokens,
                 }
 
             logger.info("[Agent] LLM yêu cầu gọi %d tool: %s",
@@ -326,6 +341,7 @@ class AgentService:
             "answer": "Xin lỗi, tôi cần nhiều bước hơn để trả lời câu hỏi này.",
             "tool_trace": tool_trace,
             "sources": sources,
+            "token_usage": tokens,
         }
 
     # ================================================================

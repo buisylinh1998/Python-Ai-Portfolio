@@ -9,6 +9,7 @@ __pycache__/
 # Secrets
 .env
 
-# VS Code / hệ thống
-.vscode/
+# VS Code / hệ thống (giữ launch.json — cấu hình debugger dùng chung được)
+.vscode/*
+!.vscode/launch.json
 Thumbs.db

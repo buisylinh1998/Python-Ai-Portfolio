@@ -31,6 +31,12 @@ class Settings(BaseSettings):
     llm_model: str = "gpt-4o-mini"
     llm_embed_model: str = "text-embedding-3-small"
 
+    # ---- COST TRACKING (checklist bổ sung): giá USD / 1 triệu token ----
+    # Điền theo bảng giá provider đang dùng để debug.cost_usd gần đúng.
+    # Mặc định dưới đây ≈ Gemini flash-lite tier.
+    llm_cost_input_per_1m: float = 0.10
+    llm_cost_output_per_1m: float = 0.40
+
     # ---- CORS ----
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:5173"]
 

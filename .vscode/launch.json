@@ -1,0 +1,63 @@
+{
+    // DEBUGGER PYTHON (≈ Xdebug của PHP) — 2 chế độ:
+    //
+    // CHẾ ĐỘ 1 — "F5: Debug API (Dev Container)"
+    //   Dùng khi bạn chạy VS Code trong Dev Container: mở tab Run & Debug (Ctrl+Shift+D)
+    //   → chọn config này → F5. Breakpoint trong code sẽ dừng khi Postman gửi request.
+    //   Ưu tiên dùng cách này — không cần cài gì thêm.
+    //
+    // CHẾ ĐỘ 2 — "Attach: debugpy trong Docker (:5678)"
+    //   Dùng khi chạy API bằng lệnh docker compose run bên PowerShell:
+    //   docker compose run --rm -p 8000:8000 -p 5678:5678 python-dev bash -c \
+    //     "pip install -q debugpy && cd ai-shop && \
+    //      python -m debugpy --listen 0.0.0.0:5678 --wait-for-client \
+    //      -m uvicorn ai_shop.main:app --host 0.0.0.0 --port 8000"
+    //   → F5 chọn config Attach → nó nối vào process trong container.
+    //   (--wait-for-client: uvicorn chờ debugger nối xong mới chạy — F5 xong nó mới mở)
+    //
+    // LƯU Ý: khi debug KHÔNG dùng --reload (xung đột debugger ↔ watcher).
+    // Breakpoint gợi ý đáng đặt: services/agent_service.py — trong vòng lặp
+    // agent (soi messages, tool_calls, args, kết quả tool từ MySQL).
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "F5: Debug AI Shop API (Dev Container)",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "uvicorn",
+            "args": [
+                "ai_shop.main:app",
+                "--host", "0.0.0.0",
+                "--port", "8000"
+            ],
+            "cwd": "${workspaceFolder}/ai-shop",
+            "jinja": false,
+            "justMyCode": false,
+            "console": "integratedTerminal"
+        },
+        {
+            "name": "Attach: debugpy trong Docker (:5678)",
+            "type": "debugpy",
+            "request": "attach",
+            "connect": { "host": "localhost", "port": 5678 },
+            "pathMappings": [
+                { "localRoot": "${workspaceFolder}", "remoteRoot": "/workspace" }
+            ],
+            "justMyCode": false
+        },
+        {
+            "name": "F5: Debug Expense Tracker API",
+            "type": "debugpy",
+            "request": "launch",
+            "module": "uvicorn",
+            "args": [
+                "expense_tracker.main:app",
+                "--host", "0.0.0.0",
+                "--port", "8000"
+            ],
+            "cwd": "${workspaceFolder}/expense-tracker",
+            "justMyCode": false,
+            "console": "integratedTerminal"
+        }
+    ]
+}

@@ -30,12 +30,13 @@ def _headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {settings.llm_api_key}"}
 
 
-async def chat(messages: list[dict], tools: list[dict] | None = None, temperature: float = 0.2) -> dict:
-    """Gọi /chat/completions → trả message của assistant.
+async def chat(messages: list[dict], tools: list[dict] | None = None, temperature: float = 0.2) -> tuple[dict, dict | None]:
+    """Gọi /chat/completions → trả (message_của_assistant, usage_token).
 
-    tools != None → bật FUNCTION CALLING (tuần 7): response có thể là
-    {"tool_calls": [{name, args}]} thay vì nội dung chữ — agent_service
-    đọc trường này để biết LLM muốn chạy tool nào.
+    usage = {"prompt_tokens": …, "completion_tokens": …, "total_tokens": …}
+    — provider trả kèm MỌI response; đây là nguồn số liệu cho cost tracking
+    (checklist bổ sung: đếm xem mỗi câu hỏi tốn bao nhiêu token/tiền).
+    tools != None → bật FUNCTION CALLING: message có thể chứa "tool_calls".
     """
     body: dict[str, Any] = {"model": settings.llm_model, "messages": messages, "temperature": temperature}
     if tools:
@@ -49,7 +50,10 @@ async def chat(messages: list[dict], tools: list[dict] | None = None, temperatur
                 json=body,
             )
             response.raise_for_status()
-            return response.json()["choices"][0]["message"]
+            data = response.json()
+            message = data["choices"][0]["message"]
+            usage = data.get("usage")   # provider nào cũng trả; không có → None
+            return message, usage
     except (httpx.HTTPError, KeyError, IndexError, ValueError) as e:
         raise LLMError(f"Gọi LLM thất bại: {e}") from e
 

@@ -17,7 +17,7 @@ def test_rerank_reorders_by_real_relevance(monkeypatch):
     import json
 
     async def fake_chat(messages, tools=None, temperature=0.2):
-        return {"content": json.dumps({"scores": [2, 9]})}
+        return {"content": json.dumps({"scores": [2, 9]})}, None   # (message, usage)
 
     monkeypatch.setattr("ai_shop.services.document_service.llm.chat", fake_chat)
 

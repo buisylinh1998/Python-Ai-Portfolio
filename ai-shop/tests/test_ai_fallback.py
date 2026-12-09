@@ -62,6 +62,7 @@ def test_agent_uses_llm_branch_when_key_set(client, auth_headers, seeded_orders,
         calls["messages"] = messages
         calls["tools"] = tools
         raise RuntimeError("chặn chủ động — chỉ chứng minh luồng LLM được gọi")
+        # chat() giờ trả tuple (message, usage) — raise trước nên không cần return
 
     monkeypatch.setattr(llm_module, "chat", fake_chat)
 

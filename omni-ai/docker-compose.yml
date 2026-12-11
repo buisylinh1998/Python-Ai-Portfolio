@@ -1,0 +1,75 @@
+services:
+  # ---- PostgreSQL (lựa chọn kiến trúc đã chốt: PG thay MySQL từ G1) ----
+  postgres:
+    image: postgres:16-alpine
+    container_name: omni-postgres
+    environment:
+      POSTGRES_USER: omni
+      POSTGRES_PASSWORD: omni
+      POSTGRES_DB: omniai
+    ports:
+      - "5432:5432"
+    volumes:
+      - omni_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U omni -d omniai"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # ---- Redis — cache + rate limit + (sau: session) ----
+  redis:
+    image: redis:7-alpine
+    container_name: omni-redis
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # ---- Qdrant — vector DB cho RAG (G5 dùng; bật sẵn từ G1 để hạ tầng đủ) ----
+  qdrant:
+    image: qdrant/qdrant
+    container_name: omni-qdrant
+    ports:
+      - "6333:6333"
+    volumes:
+      - omni_qdrant:/qdrant/storage
+
+  # ---- App (code mount vào /app để sửa code không cần build lại — convention ai-shop) ----
+  app:
+    build: .
+    container_name: omni-app
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://omni:omni@postgres:5432/omniai
+      REDIS_URL: redis://redis:6379/0
+      QDRANT_URL: http://qdrant:6333
+    ports:
+      - "8000:8000"
+    volumes:
+      - .:/app
+    stdin_open: true
+    tty: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  # ---- G10: Frontend (React build → nginx serve + proxy API cùng origin) ----
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+    container_name: omni-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - app
+
+volumes:
+  omni_pgdata:
+  omni_qdrant:

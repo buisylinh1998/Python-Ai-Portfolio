@@ -1,0 +1,15 @@
+{
+  "description": "AGENT EVALUATION (G9) — mỗi case: goal + tool agent PHẢI chọn trong bước plan. Chạy offline bằng ScriptedProvider (dữ định): python evals/run_agent_evals.py",
+  "cases": [
+    { "goal": "Bây giờ là mấy giờ rồi?", "expected_tool": "get_datetime" },
+    { "goal": "Cho tôi biết ngày hôm nay", "expected_tool": "get_datetime" },
+    { "goal": "Tính 1250 * 48 + 300 cho tôi", "expected_tool": "calculator" },
+    { "goal": "Tính (250000 - 30000) / 2", "expected_tool": "calculator" },
+    { "goal": "Tìm kiếm tin tức mới nhất về AI trên Internet", "expected_tool": "web_search" },
+    { "goal": "Search web xem giá vàng hôm nay", "expected_tool": "web_search" },
+    { "goal": "Gọi API https://api.exchangerate.host/latest để lấy tỉ giá USD", "expected_tool": "http_get_json" },
+    { "goal": "Đăng ký webhook https://example.com/hook giúp tôi", "expected_tool": "register_webhook" },
+    { "goal": "Xin chào bạn", "expected_tool": null },
+    { "goal": "Hôm nay trời đẹp nhỉ", "expected_tool": null }
+  ]
+}

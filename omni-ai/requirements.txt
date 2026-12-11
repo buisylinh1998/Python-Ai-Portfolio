@@ -1,0 +1,31 @@
+# OmniAI — requirements theo TỪNG GIAI ĐOẠN (thêm khi giai đoạn cần, không dồn trước)
+
+# ---- G1: Foundation ----
+fastapi              # web framework
+uvicorn[standard]    # ASGI server
+pydantic-settings    # config từ env var
+sqlalchemy           # ORM (PostgreSQL qua psycopg)
+psycopg[binary]      # driver PostgreSQL (SQLAlchemy dialect "postgresql+psycopg")
+alembic              # database migration — schema đổi không bao giờ DROP bảng nữa
+pyjwt                # JWT
+bcrypt               # hash mật khẩu
+email-validator      # EmailStr của Pydantic
+python-multipart     # form login (OAuth2PasswordRequestForm) + file upload
+redis                # cache / rate limit
+httpx                # HTTP client (gọi provider · web research · integration)
+
+# ---- G5/G6: RAG + Document AI + Data Analysis ----
+qdrant-client        # vector database
+pymupdf              # extract text PDF theo trang
+python-docx          # đọc DOCX
+pandas               # đọc CSV/Excel + phân tích
+openpyxl             # engine đọc xlsx cho pandas
+plotly               # biểu đồ (JSON spec cho frontend render)
+
+# ---- G7: AI Agent ----
+langgraph            # orchestration state machine (plan→act→observe→reflect)
+
+# ---- G9: Monitoring ----
+langfuse             # trace agent run (lazy import — key trống thì no-op)
+
+# ---- Dev (G10+): debugpy cài riêng khi cần attach debugger

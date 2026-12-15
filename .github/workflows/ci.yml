@@ -26,3 +26,11 @@ jobs:
       - name: Chạy test (expense-tracker)
         working-directory: expense-tracker
         run: python -m pytest -v
+
+      - name: Chạy test (omni-ai)
+        working-directory: omni-ai
+        run: python -m pytest -v
+
+      - name: Agent evaluation (omni-ai)
+        working-directory: omni-ai
+        run: python evals/run_agent_evals.py

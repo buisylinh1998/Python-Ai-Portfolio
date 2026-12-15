@@ -17,24 +17,22 @@ services:
       timeout: 3s
       retries: 12
 
-  # ---- Redis — cache + rate limit + (sau: session) ----
+  # ---- Redis — cache + rate limit ----
+  # KHÔNG publish cổng ra host: chỉ app trong mạng docker dùng (tránh xung đột
+  # với Redis của stack khác đang chạy cùng máy —vd ai-shop)
   redis:
     image: redis:7-alpine
     container_name: omni-redis
-    ports:
-      - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
       retries: 12
 
-  # ---- Qdrant — vector DB cho RAG (G5 dùng; bật sẵn từ G1 để hạ tầng đủ) ----
+  # ---- Qdrant — vector DB cho RAG (G5) ----
   qdrant:
     image: qdrant/qdrant
     container_name: omni-qdrant
-    ports:
-      - "6333:6333"
     volumes:
       - omni_qdrant:/qdrant/storage
 
@@ -48,7 +46,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       QDRANT_URL: http://qdrant:6333
     ports:
-      - "8000:8000"
+      - "8001:8000"   # Swagger :8001 — tránh tranh cổng 8000 với stack khác
     volumes:
       - .:/app
     stdin_open: true

@@ -7,5 +7,12 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
+    // DEV PROXY: các prefix API → backend (mặc định :8001 của omni compose).
+    // Same-origin như production (nginx proxy) → không bao giờ gặp CORS.
+    proxy: Object.fromEntries(
+      ["auth", "chat", "tools", "research", "rag", "data", "memory", "agent", "documents", "stats", "health"].map(
+        (p) => [`/${p}`, { target: process.env.VITE_BACKEND || "http://localhost:8001", changeOrigin: true }]
+      )
+    ),
   },
 });

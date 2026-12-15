@@ -1,5 +1,7 @@
 // API CLIENT — mọi gọi backend đi qua đây (token tự gắn, SSE stream helper).
-const API_BASE: string = import.meta.env.VITE_API_URL || "http://localhost:8000";
+// SAME-ORIGIN mặc định: nginx (prod) và vite dev-proxy đều dẫn /prefix → backend,
+// nên UI chạy được ở BẤT KỲ cổng nào. Muốn trỏ thẳng: set VITE_API_URL khi build/dev.
+const API_BASE: string = import.meta.env.VITE_API_URL || "";
 
 export function getToken(): string {
   return localStorage.getItem("omni_token") || "";
